@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="UTF-8">
+<title>Impossible Parkour</title>
+<style>
+  body { margin:0; overflow:hidden; background:#222; }
+  canvas { display:block; margin:0 auto; background:#aaa; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 40;
+const GRAVITY = 1.5;
+const JUMP = 35;
+
+let player = {x:0, y:360, vx:0, vy:0, onGround:false};
+let keys = {};
+let currentLevel = 0;
+
+// Listen for arrow keys
+document.addEventListener("keydown",(e)=>keys[e.key]=true);
+document.addEventListener("keyup",(e)=>keys[e.key]=false);
+
+// Define 10 levels with events
+const levels = [
+  // Level 1
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[{type:"fall",x:300,y:360,w:80,h:40,triggered:false}],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 2
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:200,y:360,w:80,h:40,triggered:false},
+     {type:"spike",x:500,y:340,w:40,h:20,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 3
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:100,y:360,w:80,h:40,triggered:false},
+     {type:"spike",x:400,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:600,y:320,w:80,h:40,dir:1,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 4
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:150,y:360,w:60,h:40,triggered:false},
+     {type:"spike",x:350,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:500,y:320,w:60,h:40,dir:1,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 5
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:120,y:360,w:80,h:40,triggered:false},
+     {type:"spike",x:400,y:340,w:40,h:20,triggered:false},
+     {type:"fall",x:600,y:360,w:80,h:40,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 6
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:200,y:360,w:60,h:40,triggered:false},
+     {type:"spike",x:300,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:500,y:320,w:80,h:40,dir:1,triggered:false},
+     {type:"fall",x:650,y:360,w:60,h:40,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 7
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:100,y:360,w:80,h:40,triggered:false},
+     {type:"spike",x:300,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:450,y:320,w:60,h:40,dir:1,triggered:false},
+     {type:"spike",x:650,y:340,w:40,h:20,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 8
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:200,y:360,w:60,h:40,triggered:false},
+     {type:"spike",x:400,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:550,y:320,w:80,h:40,dir:1,triggered:false},
+     {type:"fall",x:700,y:360,w:60,h:40,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 9
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:150,y:360,w:60,h:40,triggered:false},
+     {type:"moving",x:350,y:320,w:60,h:40,dir:1,triggered:false},
+     {type:"spike",x:550,y:340,w:40,h:20,triggered:false},
+     {type:"fall",x:650,y:360,w:60,h:40,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}},
+  // Level 10
+  {floor:[{x:0,y:360,w:800,h:40}],
+   events:[
+     {type:"fall",x:100,y:360,w:80,h:40,triggered:false},
+     {type:"spike",x:300,y:340,w:40,h:20,triggered:false},
+     {type:"moving",x:450,y:320,w:60,h:40,dir:1,triggered:false},
+     {type:"spike",x:600,y:340,w:40,h:20,triggered:false},
+     {type:"fall",x:700,y:360,w:60,h:40,triggered:false}
+   ],
+   goal:{x:760,y:320,w:40,h:40}}
+];
+
+// Reset player to start
+function resetPlayer(){
+  player.x = 0;
+  player.y = 360;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = false;
+  // Reset events
+  for(const e of levels[currentLevel].events) e.triggered = false;
+}
+
+// Game loop functions
+function update(){
+  // Controls
+  if(keys["ArrowRight"]) player.vx=5;
+  else if(keys["ArrowLeft"]) player.vx=-5;
+  else player.vx=0;
+
+  if(keys["ArrowUp"] && player.onGround){
+    player.vy=-JUMP;
+    player.onGround=false;
+  }
+
+  // Gravity & position
+  player.vy += GRAVITY;
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // Floor collision
+  let onFloor=false;
+  for(const f of levels[currentLevel].floor){
+    if(player.x<TILE+f.x+f.w && player.x+TILE>f.x && player.y+TILE < f.y && player.y+TILE+player.vy>=f.y){
+      player.y = f.y-TILE;
+      player.vy=0;
+      onFloor=true;
+    }
+  }
+  player.onGround=onFloor;
+
+  // Event triggers
+  for(const e of levels[currentLevel].events){
+    if(!e.triggered && player.x+TILE>e.x && player.x<e.x+e.w){
+      if(e.type==="fall") e.triggered=true;
+      if(e.type==="spike") resetPlayer();
+    }
+  }
+
+  // Falling & moving platforms
+  for(const e of levels[currentLevel].events){
+    if(e.type==="fall" && e.triggered){
+      e.y+=5;
+    }
+    if(e.type==="moving"){
+      e.x+=e.dir*2;
+      if(e.x<0 || e.x+e.w>canvas.width) e.dir*=-1;
+    }
+  }
+
+  // Goal check
+  const g = levels[currentLevel].goal;
+  if(player.x+TILE>g.x && player.x<g.x+g.w && player.y+TILE>g.y && player.y<g.y+g.h){
+    currentLevel++;
+    if(currentLevel>=levels.length) currentLevel=0;
+    resetPlayer();
+  }
+
+  // Boundaries
+  if(player.x<0) player.x=0;
+  if(player.x+TILE>canvas.width) player.x=canvas.width-TILE;
+  if(player.y>canvas.height) resetPlayer();
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Floor
+  ctx.fillStyle="#444";
+  for(const f of levels[currentLevel].floor) ctx.fillRect(f.x,f.y,f.w,f.h);
+
+  // Events
+  for(const e of levels[currentLevel].events){
+    if(e.type==="fall") ctx.fillStyle="#800";
+    else if(e.type==="spike") ctx.fillStyle="#f00";
+    else if(e.type==="moving") ctx.fillStyle="#08f";
+    ctx.fillRect(e.x,e.y,e.w,e.h);
+  }
+
+  // Goal
+  const g = levels[currentLevel].goal;
+  ctx.fillStyle="#0f0";
+  ctx.fillRect(g.x,g.y,g.w,g.h);
+
+  // Player
+  ctx.fillStyle="#000";
+  ctx.fillRect(player.x,player.y,TILE,TILE);
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
